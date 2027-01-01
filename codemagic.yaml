@@ -15,8 +15,15 @@ workflows:
           fi
       - name: Build unsigned iOS app
         script: |
-          WORKSPACE=$(find extracted -name "*.xcworkspace" -maxdepth 3 | head -n 1)
-          SCHEME=$(basename "$WORKSPACE" .xcworkspace)
+          WORKSPACE=$(find extracted -name "*.xcworkspace" ! -path "*/Pods/*" -maxdepth 4 | head -n 1)
+          echo "Found workspace: $WORKSPACE"
+          if [ -z "$WORKSPACE" ]; then
+            echo "ERROR: No .xcworkspace found!"
+            find extracted -maxdepth 4
+            exit 1
+          fi
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} flag {print $1}' | head -n 1)
+          echo "Using scheme: $SCHEME"
           xcodebuild \
             -workspace "$WORKSPACE" \
             -scheme "$SCHEME" \
@@ -25,7 +32,9 @@ workflows:
             -derivedDataPath build \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            IPHONEOS_DEPLOYMENT_TARGET=13.0
       - name: Package IPA
         script: |
           APP_PATH=$(find build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
