@@ -15,26 +15,42 @@ workflows:
           fi
       - name: Build unsigned iOS app
         script: |
-          WORKSPACE=$(find extracted -name "*.xcworkspace" ! -path "*/Pods/*" -maxdepth 4 | head -n 1)
-          echo "Found workspace: $WORKSPACE"
-          if [ -z "$WORKSPACE" ]; then
-            echo "ERROR: No .xcworkspace found!"
-            find extracted -maxdepth 4
+          echo "Listing extracted contents:"
+          find extracted -maxdepth 4
+
+          WORKSPACE=$(find extracted -name "*.xcworkspace" ! -path "*/Pods/*" ! -path "*/__MACOSX/*" | head -n 1)
+          PROJECT=$(find extracted -name "*.xcodeproj" ! -path "*/Pods/*" ! -path "*/__MACOSX/*" | head -n 1)
+
+          if [ -n "$WORKSPACE" ]; then
+            echo "Building workspace: $WORKSPACE"
+            SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} $1!=""{print $1; exit}')
+            xcodebuild \
+              -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM=""
+          elif [ -n "$PROJECT" ]; then
+            echo "Building project: $PROJECT"
+            SCHEME=$(xcodebuild -list -project "$PROJECT" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} $1!=""{print $1; exit}')
+            xcodebuild \
+              -project "$PROJECT" \
+              -scheme "$SCHEME" \
+              -configuration Release \
+              -sdk iphoneos \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY="" \
+              DEVELOPMENT_TEAM=""
+          else
+            echo "ERROR: Neither .xcworkspace nor .xcodeproj found in archive.zip"
             exit 1
           fi
-          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" | awk '/Schemes:/{flag=1; next} /^$/{flag=0} flag {print $1}' | head -n 1)
-          echo "Using scheme: $SCHEME"
-          xcodebuild \
-            -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration Release \
-            -sdk iphoneos \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY="" \
-            DEVELOPMENT_TEAM="" \
-            IPHONEOS_DEPLOYMENT_TARGET=13.0
       - name: Package IPA
         script: |
           APP_PATH=$(find build/Build/Products/Release-iphoneos -name "*.app" -maxdepth 1 | head -n 1)
